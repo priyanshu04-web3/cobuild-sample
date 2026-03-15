@@ -1,0 +1,208 @@
+# KGP-Startups & Talent — API Endpoints
+# Hiring & Recruitment Module
+# Base URL: /api/v1
+# Auth: Bearer token (Supabase JWT) required on all protected routes
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# JOBS ENDPOINTS
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GET    /api/jobs
+  # Public. List active jobs with filters.
+  # Query params:
+  #   role_type   = Tech | Product | Marketing | Core | Design | Finance | Operations
+  #   job_type    = Internship | Full-Time | Part-Time | Contract
+  #   startup_id  = UUID (jobs from a specific startup)
+  #   skills      = comma-separated (e.g. "React,Python")
+  #   search      = full-text search string
+  #   location    = Remote | Campus | Hybrid
+  #   page        = int (default 1)
+  #   limit       = int (default 12, max 50)
+  # Response: { data: Job[], count: number, error: null }
+
+GET    /api/jobs/:id
+  # Public. Single job detail with startup info.
+  # Response: { data: Job & { startup: Startup }, error: null }
+
+POST   /api/jobs
+  # Protected (Founder). Create a new job listing.
+  # Body: { startup_id, title, description, role_type, job_type, location,
+  #         stipend_min?, stipend_max?, duration?, openings, skills_required,
+  #         perks, apply_by? }
+  # Validates: startup must belong to auth user
+  # Response: { data: Job, error: null }
+
+PUT    /api/jobs/:id
+  # Protected (Founder). Update job listing.
+  # Body: Partial<Job fields above>
+  # Validates: job must belong to auth user's startup
+  # Response: { data: Job, error: null }
+
+PATCH  /api/jobs/:id/toggle
+  # Protected (Founder). Toggle is_active on/off.
+  # Response: { data: { is_active: boolean }, error: null }
+
+DELETE /api/jobs/:id
+  # Protected (Founder). Soft-delete by setting is_active = false.
+  # Response: { data: { deleted: true }, error: null }
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# APPLICATIONS ENDPOINTS
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+POST   /api/jobs/:id/apply
+  # Protected (Student). Submit application for a job.
+  # Body: multipart/form-data
+  #   resume_file: File (PDF, max 5MB) OR resume_url: string (existing URL)
+  #   cover_letter?: string
+  # Side effects:
+  #   - Uploads resume to Supabase Storage: resumes/{applicant_id}/{job_id}.pdf
+  #   - Increments jobs.application_count
+  #   - Sends email notification to founder
+  # Response: { data: Application, error: null }
+
+GET    /api/applications/me
+  # Protected (Student). All applications submitted by the logged-in student.
+  # Query params: status?, page?, limit?
+  # Response: { data: Application[] & { job: Job, startup: Startup }[], count: number }
+
+GET    /api/applications/:id
+  # Protected. Student sees own. Founder sees if their startup.
+  # Response: { data: Application & { applicant: User, job: Job }, error: null }
+
+DELETE /api/applications/:id
+  # Protected (Student). Withdraw application (only if status = 'pending').
+  # Response: { data: { withdrawn: true }, error: null }
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# RECRUITER (FOUNDER) ENDPOINTS
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GET    /api/recruiter/jobs
+  # Protected (Founder). All jobs posted by the logged-in founder's startups.
+  # Includes application_count per job.
+  # Response: { data: Job[], error: null }
+
+GET    /api/recruiter/jobs/:jobId/applicants
+  # Protected (Founder). All applicants for a specific job.
+  # Query params: status? (filter by application status), page?, limit?
+  # Includes: full applicant profile + resume URL
+  # Response: { data: Application[] & { applicant: User }[], count: number }
+
+PATCH  /api/recruiter/applications/:id/status
+  # Protected (Founder). Update application status.
+  # Body: { status: 'reviewed' | 'shortlisted' | 'rejected' | 'hired', notes?: string }
+  # Side effects: sends status-update email to applicant
+  # Response: { data: Application, error: null }
+
+GET    /api/recruiter/dashboard
+  # Protected (Founder). Aggregated stats for the founder's dashboard.
+  # Response:
+  # { data: {
+  #     total_jobs_active: number,
+  #     total_applications: number,
+  #     applications_by_status: { pending: n, reviewed: n, shortlisted: n, hired: n },
+  #     recent_applicants: Application[5],
+  #     top_job_by_applications: Job
+  #   }, error: null }
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# STARTUPS ENDPOINTS
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GET    /api/startups
+  # Public. List published startups.
+  # Query params:
+  #   industry?, stage?, is_hiring?, tech_stack (comma-sep), search, page, limit
+  # Response: { data: Startup[], count: number }
+
+GET    /api/startups/:slug
+  # Public. Full startup profile by slug.
+  # Increments view_count.
+  # Response: { data: Startup & { members, jobs } }
+
+POST   /api/startups
+  # Protected (any user). Create a startup (auto-sets founder_id).
+  # Body: multipart/form-data with startup fields + optional logo_file, banner_file
+  # Response: { data: Startup }
+
+PUT    /api/startups/:id
+  # Protected (Founder). Update startup profile.
+  # Body: Partial startup fields
+  # Response: { data: Startup }
+
+PATCH  /api/startups/:id/publish
+  # Protected (Founder). Toggle is_published.
+  # Body: { is_published: boolean }
+  # Response: { data: { is_published: boolean } }
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# AUTH ENDPOINTS (Supabase handles most)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+POST   /api/auth/signup
+  # Custom wrapper. Validates @iitkgp.ac.in domain before Supabase signup.
+  # Body: { email, password, full_name, role }
+  # Rejects non-KGP emails with 403.
+  # Response: { data: { user, session }, error: null }
+
+POST   /api/auth/login
+  # Delegates to Supabase Auth.
+  # Body: { email, password }
+
+POST   /api/auth/logout
+  # Invalidates session.
+
+GET    /api/users/me
+  # Protected. Current user's full profile.
+  # Response: { data: User }
+
+PUT    /api/users/me
+  # Protected. Update profile (name, bio, skills, links, graduation_year).
+  # Body: Partial<User>
+  # Supports multipart for avatar_file upload.
+  # Response: { data: User }
+
+POST   /api/users/me/resume
+  # Protected (Student). Upload/replace resume PDF.
+  # Body: multipart/form-data { resume_file: File }
+  # Stores at: resumes/profile/{user_id}.pdf
+  # Response: { data: { resume_url: string } }
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# SAVED ITEMS (BOOKMARKS)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+POST   /api/saved/startups/:id      # Save a startup
+DELETE /api/saved/startups/:id      # Unsave
+GET    /api/saved/startups          # List saved startups
+
+POST   /api/saved/jobs/:id          # Save a job
+DELETE /api/saved/jobs/:id          # Unsave
+GET    /api/saved/jobs              # List saved jobs
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# ERROR FORMAT (consistent across all endpoints)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# {
+#   "data": null,
+#   "error": "Human-readable error message",
+#   "code": "ERROR_CODE_CONSTANT"   // optional
+# }
+#
+# HTTP Status Codes:
+#   200 OK             — success
+#   201 Created        — resource created
+#   400 Bad Request    — validation error
+#   401 Unauthorized   — not logged in
+#   403 Forbidden      — logged in but not allowed (wrong role / not owner)
+#   404 Not Found      — resource doesn't exist
+#   409 Conflict       — duplicate (e.g. already applied)
+#   422 Unprocessable  — non-KGP email
+#   500 Internal Error — unexpected server error
